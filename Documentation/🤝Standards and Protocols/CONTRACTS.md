@@ -138,3 +138,51 @@ The copies are generated. Do not edit them here. The source is `shared/` in the 
 ## Launcher entry and tests
 
 `display.json` names the launcher entry. `npm test` runs `node --test` (`package.json`).
+
+## Audit additions
+
+### Block `apk.bom/2`
+
+| Field | Content | Kept at |
+|---|---|---|
+| `type`, `schema`, `id`, `title`, `currency`, `source` | `id` is `bom_` + base-36 time; `currency` defaults to `USD`; `source` is `{name, project, schema, bom?, rig?}` | `js/bomModel.js:283` |
+| `types{key}` | `key, part, name, desc, mfr, model, sku, entity, predefined, elementType, bimRef?, kit?, drive?, serverQty?, diameterMm?, lengthMm?` | `js/bomModel.js:99` |
+| `occurrences[]` | `gid, type, tag, name, from` (`rig`, `pick`, `thing`, `kit`, `line`), `serial?, mac?, kitOf?, place?` (`SITE`/`FACTORY`), `location?` | `js/bomModel.js:8` |
+| `prices{key}`, `procurement{key}` | unit price; `{status, supplier?, po?, leadTime?, quote?, site?}` | `js/bomModel.js:11` |
+| Derived `items`, `totalCost`, `itemCount` | each item: `id, key, sku, mfr, desc, qty, unitCost, status, supplier, po, placed, kit, bimId?, bimRef?, drive?, mac?, serial?` | `js/bomModel.js:62` |
+| Procurement status | `Specified`, `Quoted`, `Ordered`; a v1 `Received`/`Staged`/`Installed` becomes `Ordered` with `site` | `js/bomModel.js:182` |
+| v1 input | an array, or `{items[]}` with `bimId, id, desc, sku, mfr, qty, unitCost, status, mac, serial, bimRef` | `js/bomModel.js:317` |
+| Part assembly (kit) | `assembly[{part, qty, role, place, name?, manufacturer?, model?, part_number?, predefined?, diameter_mm?, length_mm?}]`; role `fastener`, `mount`, `accessory`, `supply` | `js/bomModel.js:128`, `js/bomIfc.js:56` |
+| Identity | MAC (`aa:bb:cc:dd:ee:ff`, 6 to 8 octets) or serial; a discovered thing without one is refused | `js/bomModel.js:152` |
+
+Server body `apk.bim.bom/1`: `{schema, rig, lines[{type, qty, ref?, drive?, manufacturer?, part_number?, model?}], totals.occurrences, warnings[]}` (`js/bomModel.js:261`, `js/bomApp.js:196`).
+
+### IFC written and read
+
+| Item | Content | Kept at |
+|---|---|---|
+| Projection marker | `IfcCostSchedule` Identification `apk.bom/2`; a new save removes the earlier run of it first | `js/bomIfc.js:39`, `js/ifc/ifcOut.mjs:57` |
+| Sets | `Pset_ManufacturerTypeInformation`, `Pset_ManufacturerOccurrence.SerialNumber`, `APK_Identity` (`IdentityKey`, `MacAddress`), `APK_Procurement` (`Status`, `LeadTime`, `QuoteReference`) | `js/bomIfc.js:262` |
+| Cost and order entities | `IfcCostSchedule`, `IfcCostItem`, `IfcCostValue`, `IfcQuantityCount`, `IfcProjectOrder`, `IfcActor` (SUPPLIER, MANUFACTURER), `IfcMonetaryUnit` | `js/bomIfc.js:322` |
+| Own-model units | millimetre, kilogram, watt; header time `1970-01-01T00:00:00` | `js/ifc/ifcOut.mjs:90` |
+| Table export row | `IfcCostItem` with `cost {unit, quantity, currency: 'USD'}` and `APK_Procurement`; the file name is `bom_schedule`. The currency is fixed to USD here | `js/bomRowIfc.js:10` |
+
+### Page, keys and command line
+
+| Item | Value | Kept at |
+|---|---|---|
+| Library button script | tries `/APK%3AOS/system/bim/library/picker.js`, then the same path on `https://apk.audio` | `js/bimLibrary.js:21` |
+| Table id | `bom-items`; discovered table `bom-discovered` | `js/bomApp.js:96`, `js/bomApp.js:68` |
+| Global | `window.bomApp` | `js/bomApp.js:227` |
+| `config/discovery.json` | `kinds`: case-insensitive parts of a protocol name, scanner kind or `device_class`; empty shows all; `_about` is a comment | `config/discovery.json:3` |
+| `node tests/fixtures/make_ifc_codec.mjs [--check]` | builds `js/ifc/apk-ifc.mjs`; exit 1 stale, 2 no contracts | `tests/fixtures/make_ifc_codec.mjs:68` |
+| `python3 -I tests/fixtures/ifc_oracle.py <file.ifc> <expect.json>` | one JSON line; exit 3 without IfcOpenShell | `tests/fixtures/ifc_oracle.py:6` |
+| `APK_IFC_PYTHON` | enables the oracle test | `README.md:29` |
+
+`js/ifc/apk-ifc.mjs` is a generated copy of `contracts/src/ifc`. `js/ifc/ifcOut.mjs` states that EDITORS.Readiness and EDITORS.RACI keep the same file.
+
+## Audit coverage
+
+Read in full: `js/bomModel.js`, `js/bomApp.js`, `js/bomIfc.js`, `js/bomRowIfc.js`, `js/bimLibrary.js`, `js/ifc/ifcOut.mjs`, `config/discovery.json`, `display.json`, `package.json`, `README.md`, the body of `index.html`, `tests/serverBom.test.mjs`, `tests/fixtures/make_ifc_codec.mjs`.
+Read in part: `js/ifc/apk-ifc.mjs` (header; generated), `tests/discovered.test.mjs`, `tests/fixtures/ifc_oracle.py`, the `<head>` of `index.html` (not read).
+Not read: `css/theme.css`, `tests/bimLibrary.test.mjs`, `tests/bom.test.mjs`, `tests/bomBlock.test.mjs`, `tests/bomIfc.test.mjs`, `tests/rowIfc.test.mjs`, `tests/softapp-harness.mjs` (same bytes as `hostWorld.mjs`, read in EDITORS.AdapterBuddy), `tests/fixtures/` data, `vendor/`.
